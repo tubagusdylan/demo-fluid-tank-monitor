@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluid Tank Monitoring Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js untuk Grafik Tren -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons untuk Ikon Modern -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* Animasi Gelombang Air Tangki */
+        @keyframes wave {
+            0% { transform: translateX(0) translateZ(0) scaleY(1); }
+            50% { transform: translateX(-25%) translateZ(0) scaleY(0.85); }
+            100% { transform: translateX(-50%) translateZ(0) scaleY(1); }
+        }
+        
+        .water-wave {
+            animation: wave 4s linear infinite;
+            transform-origin: center bottom;
+        }
+
+        /* Desain Refleksi Silinder 3D Terang */
+        .tank-glass {
+            background: linear-gradient(90deg, 
+                rgba(0,0,0,0.03) 0%, 
+                rgba(255,255,255,0.7) 15%, 
+                rgba(0,0,0,0.01) 50%, 
+                rgba(255,255,255,0.5) 85%, 
+                rgba(0,0,0,0.08) 100%
+            );
+            box-shadow: inset 0 0 12px rgba(0,0,0,0.05), 0 8px 20px rgba(0,0,0,0.06);
+            border-color: #cbd5e1; /* slate-300 */
+        }
+
+        /* Refleksi Cahaya Tangki */
+        .tank-highlight {
+            background: linear-gradient(90deg, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0) 100%);
+        }
+
+        /* Gradien Cairan Berdasarkan Status (Lebih cerah untuk tema terang) */
+        .water-normal {
+            background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+        }
+        .water-warning {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+        }
+        .water-danger {
+            background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+        }
+
+        /* Gaya Pendaran Cahaya Lampu Indikator Industri (Light Theme Glows) */
+        .glow-red {
+            background-color: #ef4444 !important;
+            box-shadow: 0 0 16px rgba(239, 68, 68, 0.7), inset 0 0 4px #ffffff;
+            border-color: #f87171 !important;
+        }
+        .glow-green {
+            background-color: #10b981 !important;
+            box-shadow: 0 0 16px rgba(16, 185, 129, 0.7), inset 0 0 4px #ffffff;
+            border-color: #34d399 !important;
+        }
+        .glow-yellow {
+            background-color: #f59e0b !important;
+            box-shadow: 0 0 16px rgba(245, 158, 11, 0.7), inset 0 0 4px #ffffff;
+            border-color: #fbbf24 !important;
+        }
+
+        /* Sembunyikan scrollbar bawaan tapi tetep bisa scroll */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen selection:bg-cyan-500 selection:text-white">
+
+    <!-- Wrapper Utama -->
+    <div class="flex flex-col min-h-screen">
+        
+        <!-- Top Navigation / Header (Tema Terang) -->
+        <header class="border-b border-slate-200 bg-white/80 backdrop-blur-md sticky top-0 z-50 px-6 py-4 shadow-sm">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 bg-cyan-500/10 text-cyan-600 rounded-xl border border-cyan-500/20">
+                        <i data-lucide="droplet" class="w-6 h-6 animate-pulse"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold tracking-tight text-slate-950 flex items-center gap-2">
+                            AQUASYNC <span class="text-[10px] bg-cyan-500/10 text-cyan-700 px-2 py-0.5 rounded-full font-semibold border border-cyan-500/10">PRO v2.5</span>
+                        </h1>
+                        <p class="text-xs text-slate-500">Sistem Monitoring & Simulasi Tangki Industri dengan Alarm Batas Aman</p>
+                    </div>
+                </div>
+
+                <!-- Kontrol Simulasi Global -->
+                <div class="flex items-center flex-wrap gap-3 bg-slate-100 p-2 rounded-xl border border-slate-200">
+                    <div class="flex items-center gap-2 px-2 text-xs text-slate-600 border-r border-slate-200 mr-1">
+                        <span class="inline-block w-2.5 h-2.5 bg-emerald-500 rounded-full animate-ping"></span>
+                        <span>STATUS: LIVE</span>
+                    </div>
+                    
+                    <button id="btn-toggle-sim" class="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition duration-200 shadow-sm shadow-cyan-600/10">
+                        <i data-lucide="pause" class="w-3.5 h-3.5" id="icon-toggle"></i>
+                        <span id="text-toggle">Pause Simulasi</span>
+                    </button>
+                    
+                    <button id="btn-reset-sim" class="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition duration-200 border border-slate-200 shadow-sm">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        Reset
+                    </button>
+
+                    <button id="btn-emergency" class="flex items-center gap-2 bg-red-600/90 hover:bg-red-600 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition duration-200 shadow-md shadow-red-600/20">
+                        <i data-lucide="octagon-alert" class="w-3.5 h-3.5"></i>
+                        EMERGENCY SHUTDOWN
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Konten Utama -->
+        <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-6 space-y-6">
+            
+            <!-- Banner Indikator & Ringkasan -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Total Volume Terpantau</p>
+                        <h3 class="text-2xl font-bold text-slate-900 mt-1" id="stat-total-volume">0 L</h3>
+                    </div>
+                    <div class="p-3 bg-blue-500/10 text-blue-600 rounded-xl">
+                        <i data-lucide="database" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Laju Inflow Kumulatif</p>
+                        <h3 class="text-2xl font-bold text-emerald-600 mt-1" id="stat-total-inflow">0 L/s</h3>
+                    </div>
+                    <div class="p-3 bg-emerald-500/10 text-emerald-600 rounded-xl">
+                        <i data-lucide="trending-up" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Laju Outflow Kumulatif</p>
+                        <h3 class="text-2xl font-bold text-rose-600 mt-1" id="stat-total-outflow">0 L/s</h3>
+                    </div>
+                    <div class="p-3 bg-rose-500/10 text-rose-600 rounded-xl">
+                        <i data-lucide="trending-down" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Suhu Rata-rata Fluida</p>
+                        <h3 class="text-2xl font-bold text-amber-600 mt-1">28.4 °C</h3>
+                    </div>
+                    <div class="p-3 bg-amber-500/10 text-amber-600 rounded-xl">
+                        <i data-lucide="thermometer" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Pesan Peringatan Bahaya (Hidden secara default) -->
+            <div id="danger-alert" class="hidden bg-red-50 border border-red-200 text-red-900 p-4 rounded-xl flex items-start gap-3 shadow-sm animate-pulse">
+                <i data-lucide="alert-triangle" class="w-6 h-6 text-red-600 shrink-0 mt-0.5"></i>
+                <div>
+                    <h4 class="font-bold text-red-800 text-sm">ALARM PEMBATAS: SATU ATAU LEBIH TANGKI DI LUAR BATAS AMAN!</h4>
+                    <p class="text-xs mt-1 text-red-700">Suhu atau volume tangki tidak berada di dalam rentang batas atas/bawah yang ditentukan. Silakan periksa lampu indikator industri dan sesuaikan katup aliran.</p>
+                </div>
+            </div>
+
+            <!-- GRID TANGKI & GRAFIK (4 Tangki Utama) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                <!-- TANGKI 1 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-6 hover:shadow-md transition-all duration-300 shadow-sm">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 bg-cyan-500 rounded-full"></span>
+                            <div>
+                                <h3 class="font-bold text-slate-900 tracking-wide">TANGKI 01</h3>
+                                <p class="text-xs text-slate-500 font-mono" id="t1-desc">Fluida: Air Murni (H2O)</p>
+                            </div>
+                        </div>
+                        <span id="t1-badge" class="px-2.5 py-1 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">NORMAL</span>
+                    </div>
+
+                    <!-- Layout Tangki Fisik, Lampu Tower & Slider Samping -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                        
+                        <!-- Visualisasi Tangki 3D & Lampu Tower -->
+                        <div class="md:col-span-5 flex items-center justify-center gap-4 relative">
+                            
+                            <!-- Bodi Utama Tangki -->
+                            <div class="flex flex-col items-center">
+                                <!-- Input Pipa Atas -->
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-t-sm"></div>
+                                
+                                <div class="w-28 h-56 rounded-t-2xl rounded-b-xl border-2 border-slate-300 relative overflow-hidden tank-glass flex flex-col justify-end bg-slate-50">
+                                    <div class="absolute left-2.5 top-0 bottom-0 w-2 tank-highlight z-20 pointer-events-none rounded-full opacity-75"></div>
+                                    <div class="absolute right-3 top-0 bottom-0 w-0.5 bg-white/30 z-20 pointer-events-none rounded-full"></div>
+
+                                    <!-- Indikator Penggaris Skala Volume -->
+                                    <div class="absolute inset-y-0 right-2 flex flex-col justify-between py-4 text-[8px] font-mono text-slate-400 select-none z-15 pointer-events-none">
+                                        <span>- 1000L</span>
+                                        <span>- 750L</span>
+                                        <span>- 500L</span>
+                                        <span>- 250L</span>
+                                        <span>- 0L</span>
+                                    </div>
+
+                                    <!-- Cairan Air Animasi -->
+                                    <div id="t1-water" class="w-[200%] h-1/2 water-normal relative transition-all duration-300 ease-out">
+                                        <div class="absolute -top-3 left-0 w-full h-4 opacity-70">
+                                            <svg class="water-wave w-full h-full fill-current text-sky-300" viewBox="0 0 120 28" preserveAspectRatio="none">
+                                                <path d="M0 15 Q 30 0, 60 15 T 120 15 L 120 28 L 0 28 Z" />
+                                            </svg>
+                                        </div>
+                                        <div class="absolute inset-0 flex items-center justify-center font-bold text-white drop-shadow-md text-base" id="t1-percent">
+                                            50%
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-b-sm"></div>
+                            </div>
+
+                            <!-- Lampu Indikator Industri (3-Light Stack Tower) -->
+                            <div class="flex flex-col items-center bg-slate-100 p-2 rounded-xl border border-slate-200 gap-2 w-10 shrink-0 shadow-inner">
+                                <span class="text-[8px] font-bold text-slate-500 tracking-wider">TOWER</span>
+                                <!-- Lampu Merah (Atas) -->
+                                <div id="t1-light-top" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <!-- Lampu Hijau (Tengah) -->
+                                <div id="t1-light-mid" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <!-- Lampu Kuning (Bawah) -->
+                                <div id="t1-light-bot" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <!-- Tiang Tower -->
+                                <div class="w-1 h-4 bg-slate-400 rounded-b-sm"></div>
+                            </div>
+
+                        </div>
+
+                        <!-- Panel Kontrol Aliran & Input Batas -->
+                        <div class="md:col-span-7 space-y-4">
+                            <!-- Informasi Real-time -->
+                            <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <div class="text-center border-r border-slate-200">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">VOLUME</p>
+                                    <p class="text-base font-mono font-bold text-slate-900 mt-1" id="t1-vol-text">500 L</p>
+                                </div>
+                                <div class="text-center">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">TEKANAN</p>
+                                    <p class="text-base font-mono font-bold text-cyan-600 mt-1" id="t1-press-text">1.25 Bar</p>
+                                </div>
+                            </div>
+
+                            <!-- Input Konfigurasi Batas Atas & Batas Bawah -->
+                            <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <div>
+                                    <label class="block text-[9px] text-red-600 font-bold mb-1">BATAS ATAS (L)</label>
+                                    <input type="number" id="t1-limit-upper" value="800" min="0" max="1000" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-red-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] text-amber-600 font-bold mb-1">BATAS BAWAH (L)</label>
+                                    <input type="number" id="t1-limit-lower" value="200" min="0" max="1000" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-amber-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                            </div>
+
+                            <!-- Slider Inflow & Outflow -->
+                            <div class="space-y-3">
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-emerald-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-down" class="w-3.5 h-3.5"></i> Inflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t1-inflow-val">15 L/s</span>
+                                    </div>
+                                    <input type="range" id="t1-inflow-slider" min="0" max="50" value="15" class="w-full accent-emerald-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-rose-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-up" class="w-3.5 h-3.5"></i> Outflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t1-outflow-val">12 L/s</span>
+                                    </div>
+                                    <input type="range" id="t1-outflow-slider" min="0" max="50" value="12" class="w-full accent-rose-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Grafik Volume Tren -->
+                    <div class="border-t border-slate-100 pt-4">
+                        <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider mb-2">Tren Volume Real-time (10s terakhir)</p>
+                        <div class="h-32">
+                            <canvas id="chart-t1"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TANGKI 2 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-6 hover:shadow-md transition-all duration-300 shadow-sm">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 bg-emerald-500 rounded-full"></span>
+                            <div>
+                                <h3 class="font-bold text-slate-900 tracking-wide">TANGKI 02</h3>
+                                <p class="text-xs text-slate-500 font-mono" id="t2-desc">Fluida: Etanol Cair</p>
+                            </div>
+                        </div>
+                        <span id="t2-badge" class="px-2.5 py-1 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">NORMAL</span>
+                    </div>
+
+                    <!-- Layout Tangki Fisik, Lampu Tower & Slider Samping -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                        
+                        <!-- Visualisasi Tangki 3D & Lampu Tower -->
+                        <div class="md:col-span-5 flex items-center justify-center gap-4 relative">
+                            
+                            <div class="flex flex-col items-center">
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-t-sm"></div>
+                                <div class="w-28 h-56 rounded-t-2xl rounded-b-xl border-2 border-slate-300 relative overflow-hidden tank-glass flex flex-col justify-end bg-slate-50">
+                                    <div class="absolute left-2.5 top-0 bottom-0 w-2 tank-highlight z-20 pointer-events-none rounded-full opacity-75"></div>
+                                    <div class="absolute right-3 top-0 bottom-0 w-0.5 bg-white/30 z-20 pointer-events-none rounded-full"></div>
+
+                                    <div class="absolute inset-y-0 right-2 flex flex-col justify-between py-4 text-[8px] font-mono text-slate-400 select-none z-15 pointer-events-none">
+                                        <span>- 1200L</span>
+                                        <span>- 900L</span>
+                                        <span>- 600L</span>
+                                        <span>- 300L</span>
+                                        <span>- 0L</span>
+                                    </div>
+
+                                    <div id="t2-water" class="w-[200%] h-[60%] water-normal relative transition-all duration-300 ease-out">
+                                        <div class="absolute -top-3 left-0 w-full h-4 opacity-70">
+                                            <svg class="water-wave w-full h-full fill-current text-sky-300" viewBox="0 0 120 28" preserveAspectRatio="none">
+                                                <path d="M0 15 Q 30 0, 60 15 T 120 15 L 120 28 L 0 28 Z" />
+                                            </svg>
+                                        </div>
+                                        <div class="absolute inset-0 flex items-center justify-center font-bold text-white drop-shadow-md text-base" id="t2-percent">
+                                            60%
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-b-sm"></div>
+                            </div>
+
+                            <!-- Lampu Indikator Industri (3-Light Stack Tower) -->
+                            <div class="flex flex-col items-center bg-slate-100 p-2 rounded-xl border border-slate-200 gap-2 w-10 shrink-0 shadow-inner">
+                                <span class="text-[8px] font-bold text-slate-500 tracking-wider">TOWER</span>
+                                <div id="t2-light-top" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div id="t2-light-mid" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div id="t2-light-bot" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div class="w-1 h-4 bg-slate-400 rounded-b-sm"></div>
+                            </div>
+
+                        </div>
+
+                        <!-- Panel Kontrol Aliran & Input Batas -->
+                        <div class="md:col-span-7 space-y-4">
+                            <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <div class="text-center border-r border-slate-200">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">VOLUME</p>
+                                    <p class="text-base font-mono font-bold text-slate-900 mt-1" id="t2-vol-text">720 L</p>
+                                </div>
+                                <div class="text-center">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">TEKANAN</p>
+                                    <p class="text-base font-mono font-bold text-cyan-600 mt-1" id="t2-press-text">1.44 Bar</p>
+                                </div>
+                            </div>
+
+                            <!-- Input Konfigurasi Batas Atas & Batas Bawah -->
+                            <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <div>
+                                    <label class="block text-[9px] text-red-600 font-bold mb-1">BATAS ATAS (L)</label>
+                                    <input type="number" id="t2-limit-upper" value="950" min="0" max="1200" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-red-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] text-amber-600 font-bold mb-1">BATAS BAWAH (L)</label>
+                                    <input type="number" id="t2-limit-lower" value="250" min="0" max="1200" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-amber-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                            </div>
+
+                            <!-- Slider Inflow & Outflow -->
+                            <div class="space-y-3">
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-emerald-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-down" class="w-3.5 h-3.5"></i> Inflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t2-inflow-val">20 L/s</span>
+                                    </div>
+                                    <input type="range" id="t2-inflow-slider" min="0" max="50" value="20" class="w-full accent-emerald-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-rose-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-up" class="w-3.5 h-3.5"></i> Outflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t2-outflow-val">20 L/s</span>
+                                    </div>
+                                    <input type="range" id="t2-outflow-slider" min="0" max="50" value="20" class="w-full accent-rose-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Grafik Volume Tren -->
+                    <div class="border-t border-slate-100 pt-4">
+                        <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider mb-2">Tren Volume Real-time (10s terakhir)</p>
+                        <div class="h-32">
+                            <canvas id="chart-t2"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TANGKI 3 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-6 hover:shadow-md transition-all duration-300 shadow-sm">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 bg-indigo-500 rounded-full"></span>
+                            <div>
+                                <h3 class="font-bold text-slate-900 tracking-wide">TANGKI 03</h3>
+                                <p class="text-xs text-slate-500 font-mono" id="t3-desc">Fluida: Solar (Diesel)</p>
+                            </div>
+                        </div>
+                        <span id="t3-badge" class="px-2.5 py-1 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">NORMAL</span>
+                    </div>
+
+                    <!-- Layout Tangki Fisik, Lampu Tower & Slider Samping -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                        
+                        <!-- Visualisasi Tangki 3D & Lampu Tower -->
+                        <div class="md:col-span-5 flex items-center justify-center gap-4 relative">
+                            
+                            <div class="flex flex-col items-center">
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-t-sm"></div>
+                                <div class="w-28 h-56 rounded-t-2xl rounded-b-xl border-2 border-slate-300 relative overflow-hidden tank-glass flex flex-col justify-end bg-slate-50">
+                                    <div class="absolute left-2.5 top-0 bottom-0 w-2 tank-highlight z-20 pointer-events-none rounded-full opacity-75"></div>
+                                    <div class="absolute right-3 top-0 bottom-0 w-0.5 bg-white/30 z-20 pointer-events-none rounded-full"></div>
+
+                                    <div class="absolute inset-y-0 right-2 flex flex-col justify-between py-4 text-[8px] font-mono text-slate-400 select-none z-15 pointer-events-none">
+                                        <span>- 1500L</span>
+                                        <span>- 1125L</span>
+                                        <span>- 750L</span>
+                                        <span>- 375L</span>
+                                        <span>- 0L</span>
+                                    </div>
+
+                                    <div id="t3-water" class="w-[200%] h-1/3 water-normal relative transition-all duration-300 ease-out">
+                                        <div class="absolute -top-3 left-0 w-full h-4 opacity-70">
+                                            <svg class="water-wave w-full h-full fill-current text-sky-300" viewBox="0 0 120 28" preserveAspectRatio="none">
+                                                <path d="M0 15 Q 30 0, 60 15 T 120 15 L 120 28 L 0 28 Z" />
+                                            </svg>
+                                        </div>
+                                        <div class="absolute inset-0 flex items-center justify-center font-bold text-white drop-shadow-md text-base" id="t3-percent">
+                                            33%
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-b-sm"></div>
+                            </div>
+
+                            <!-- Lampu Indikator Industri (3-Light Stack Tower) -->
+                            <div class="flex flex-col items-center bg-slate-100 p-2 rounded-xl border border-slate-200 gap-2 w-10 shrink-0 shadow-inner">
+                                <span class="text-[8px] font-bold text-slate-500 tracking-wider">TOWER</span>
+                                <div id="t3-light-top" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div id="t3-light-mid" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div id="t3-light-bot" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div class="w-1 h-4 bg-slate-400 rounded-b-sm"></div>
+                            </div>
+
+                        </div>
+
+                        <!-- Panel Kontrol Aliran & Input Batas -->
+                        <div class="md:col-span-7 space-y-4">
+                            <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <div class="text-center border-r border-slate-200">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">VOLUME</p>
+                                    <p class="text-base font-mono font-bold text-slate-900 mt-1" id="t3-vol-text">500 L</p>
+                                </div>
+                                <div class="text-center">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">TEKANAN</p>
+                                    <p class="text-base font-mono font-bold text-cyan-600 mt-1" id="t3-press-text">0.98 Bar</p>
+                                </div>
+                            </div>
+
+                            <!-- Input Konfigurasi Batas Atas & Batas Bawah -->
+                            <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <div>
+                                    <label class="block text-[9px] text-red-600 font-bold mb-1">BATAS ATAS (L)</label>
+                                    <input type="number" id="t3-limit-upper" value="1200" min="0" max="1500" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-red-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] text-amber-600 font-bold mb-1">BATAS BAWAH (L)</label>
+                                    <input type="number" id="t3-limit-lower" value="300" min="0" max="1500" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-amber-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                            </div>
+
+                            <!-- Slider Inflow & Outflow -->
+                            <div class="space-y-3">
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-emerald-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-down" class="w-3.5 h-3.5"></i> Inflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t3-inflow-val">10 L/s</span>
+                                    </div>
+                                    <input type="range" id="t3-inflow-slider" min="0" max="50" value="10" class="w-full accent-emerald-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-rose-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-up" class="w-3.5 h-3.5"></i> Outflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t3-outflow-val">15 L/s</span>
+                                    </div>
+                                    <input type="range" id="t3-outflow-slider" min="0" max="50" value="15" class="w-full accent-rose-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Grafik Volume Tren -->
+                    <div class="border-t border-slate-100 pt-4">
+                        <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider mb-2">Tren Volume Real-time (10s terakhir)</p>
+                        <div class="h-32">
+                            <canvas id="chart-t3"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TANGKI 4 -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-6 hover:shadow-md transition-all duration-300 shadow-sm">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-2.5 h-2.5 bg-amber-500 rounded-full"></span>
+                            <div>
+                                <h3 class="font-bold text-slate-900 tracking-wide">TANGKI 04</h3>
+                                <p class="text-xs text-slate-500 font-mono" id="t4-desc">Fluida: Asam Klorida (HCl)</p>
+                            </div>
+                        </div>
+                        <span id="t4-badge" class="px-2.5 py-1 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">NORMAL</span>
+                    </div>
+
+                    <!-- Layout Tangki Fisik, Lampu Tower & Slider Samping -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                        
+                        <!-- Visualisasi Tangki 3D & Lampu Tower -->
+                        <div class="md:col-span-5 flex items-center justify-center gap-4 relative">
+                            
+                            <div class="flex flex-col items-center">
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-t-sm"></div>
+                                <div class="w-28 h-56 rounded-t-2xl rounded-b-xl border-2 border-slate-300 relative overflow-hidden tank-glass flex flex-col justify-end bg-slate-50">
+                                    <div class="absolute left-2.5 top-0 bottom-0 w-2 tank-highlight z-20 pointer-events-none rounded-full opacity-75"></div>
+                                    <div class="absolute right-3 top-0 bottom-0 w-0.5 bg-white/30 z-20 pointer-events-none rounded-full"></div>
+
+                                    <div class="absolute inset-y-0 right-2 flex flex-col justify-between py-4 text-[8px] font-mono text-slate-400 select-none z-15 pointer-events-none">
+                                        <span>- 800L</span>
+                                        <span>- 600L</span>
+                                        <span>- 400L</span>
+                                        <span>- 200L</span>
+                                        <span>- 0L</span>
+                                    </div>
+
+                                    <div id="t4-water" class="w-[200%] h-3/4 water-normal relative transition-all duration-300 ease-out">
+                                        <div class="absolute -top-3 left-0 w-full h-4 opacity-70">
+                                            <svg class="water-wave w-full h-full fill-current text-sky-300" viewBox="0 0 120 28" preserveAspectRatio="none">
+                                                <path d="M0 15 Q 30 0, 60 15 T 120 15 L 120 28 L 0 28 Z" />
+                                            </svg>
+                                        </div>
+                                        <div class="absolute inset-0 flex items-center justify-center font-bold text-white drop-shadow-md text-base" id="t4-percent">
+                                            75%
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="w-6 h-3 bg-slate-300 border-x border-slate-400 relative z-10 rounded-b-sm"></div>
+                            </div>
+
+                            <!-- Lampu Indikator Industri (3-Light Stack Tower) -->
+                            <div class="flex flex-col items-center bg-slate-100 p-2 rounded-xl border border-slate-200 gap-2 w-10 shrink-0 shadow-inner">
+                                <span class="text-[8px] font-bold text-slate-500 tracking-wider">TOWER</span>
+                                <div id="t4-light-top" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div id="t4-light-mid" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div id="t4-light-bot" class="w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center">
+                                    <div class="w-1.5 h-1.5 rounded-full bg-slate-400/40"></div>
+                                </div>
+                                <div class="w-1 h-4 bg-slate-400 rounded-b-sm"></div>
+                            </div>
+
+                        </div>
+
+                        <!-- Panel Kontrol Aliran & Input Batas -->
+                        <div class="md:col-span-7 space-y-4">
+                            <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <div class="text-center border-r border-slate-200">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">VOLUME</p>
+                                    <p class="text-base font-mono font-bold text-slate-900 mt-1" id="t4-vol-text">600 L</p>
+                                </div>
+                                <div class="text-center">
+                                    <p class="text-[9px] text-slate-500 font-semibold uppercase">TEKANAN</p>
+                                    <p class="text-base font-mono font-bold text-cyan-600 mt-1" id="t4-press-text">1.50 Bar</p>
+                                </div>
+                            </div>
+
+                            <!-- Input Konfigurasi Batas Atas & Batas Bawah -->
+                            <div class="grid grid-cols-2 gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <div>
+                                    <label class="block text-[9px] text-red-600 font-bold mb-1">BATAS ATAS (L)</label>
+                                    <input type="number" id="t4-limit-upper" value="650" min="0" max="800" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-red-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-[9px] text-amber-600 font-bold mb-1">BATAS BAWAH (L)</label>
+                                    <input type="number" id="t4-limit-lower" value="150" min="0" max="800" class="w-full bg-white border border-slate-200 hover:border-slate-300 focus:border-amber-500 rounded-lg py-1 px-2 text-xs font-semibold font-mono text-center text-slate-800 focus:outline-none shadow-sm">
+                                </div>
+                            </div>
+
+                            <!-- Slider Inflow & Outflow -->
+                            <div class="space-y-3">
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-emerald-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-down" class="w-3.5 h-3.5"></i> Inflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t4-inflow-val">5 L/s</span>
+                                    </div>
+                                    <input type="range" id="t4-inflow-slider" min="0" max="50" value="5" class="w-full accent-emerald-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+
+                                <div class="space-y-1">
+                                    <div class="flex justify-between text-xs">
+                                        <span class="text-rose-600 font-medium flex items-center gap-1">
+                                            <i data-lucide="circle-arrow-up" class="w-3.5 h-3.5"></i> Outflow
+                                        </span>
+                                        <span class="font-mono font-semibold text-xs text-slate-700" id="t4-outflow-val">10 L/s</span>
+                                    </div>
+                                    <input type="range" id="t4-outflow-slider" min="0" max="50" value="10" class="w-full accent-rose-500 bg-slate-200 h-1.5 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Grafik Volume Tren -->
+                    <div class="border-t border-slate-100 pt-4">
+                        <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider mb-2">Tren Volume Real-time (10s terakhir)</p>
+                        <div class="h-32">
+                            <canvas id="chart-t4"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500 mt-12">
+            <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4">
+                <p>&copy; 2026 AquaSync Pro System Inc. Hak cipta dilindungi undang-undang.</p>
+                <div class="flex items-center gap-4 text-slate-500">
+                    <a href="#" class="hover:text-cyan-600 transition-colors">Dokumentasi</a>
+                    <span>•</span>
+                    <a href="#" class="hover:text-cyan-600 transition-colors">Log Sistem</a>
+                    <span>•</span>
+                    <a href="#" class="hover:text-cyan-600 transition-colors">Dukungan Teknis</a>
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- Script Utama Pengolah Logika & Animasi Real-time -->
+    <script>
+        // Inisialisasi Ikon Lucide
+        lucide.createIcons();
+
+        // ----------------- KONFIGURASI DATA DEFAULTS TANGKI -----------------
+        const tankConfig = {
+            t1: { max: 1000, initial: 500, label: "TANGKI 01" },
+            t2: { max: 1200, initial: 720, label: "TANGKI 02" },
+            t3: { max: 1500, initial: 500, label: "TANGKI 03" },
+            t4: { max: 800,  initial: 600, label: "TANGKI 04" }
+        };
+
+        // State Utama Aplikasi
+        let isSimulating = true;
+        let isEmergencyShutdown = false;
+
+        // Data Dinamis Setiap Tangki
+        const tankState = {
+            t1: { volume: tankConfig.t1.initial, inflow: 15, outflow: 12, history: [] },
+            t2: { volume: tankConfig.t2.initial, inflow: 20, outflow: 20, history: [] },
+            t3: { volume: tankConfig.t3.initial, inflow: 10, outflow: 15, history: [] },
+            t4: { volume: tankConfig.t4.initial, inflow: 5,  outflow: 10, history: [] }
+        };
+
+        // Setup History Data Awal untuk Grafik (Mempopulasi dummy 10 detik ke belakang)
+        const timeLabels = Array.from({length: 10}, (_, i) => `${i}s`);
+        Object.keys(tankState).forEach(key => {
+            const initialVol = tankState[key].volume;
+            tankState[key].history = Array(10).fill(initialVol);
+        });
+
+        // ----------------- INISIALISASI GRAFIK CHART.JS (TEMA TERANG) -----------------
+        const charts = {};
+
+        function createChart(canvasId, label, maxVal, color) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            
+            // Buat Gradien Pengisi Latar Belakang Grafik
+            const gradient = ctx.createLinearGradient(0, 0, 0, 100);
+            gradient.addColorStop(0, `${color}33`);
+            gradient.addColorStop(1, `${color}00`);
+
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: timeLabels,
+                    datasets: [{
+                        label: 'Volume (L)',
+                        data: [...tankState[canvasId.replace('chart-', '')].history],
+                        borderColor: color,
+                        borderWidth: 2,
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 2,
+                        pointHoverRadius: 4,
+                        pointBackgroundColor: color
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            enabled: true,
+                            backgroundColor: '#ffffff',
+                            titleColor: '#0f172a',
+                            bodyColor: '#334155',
+                            borderColor: '#e2e8f0',
+                            borderWidth: 1,
+                            padding: 8,
+                            displayColors: false,
+                            callbacks: {
+                                label: (context) => `Volume: ${context.parsed.y} Liter`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { 
+                            grid: { display: false },
+                            ticks: { color: '#64748b', font: { size: 9 } }
+                        },
+                        y: {
+                            min: 0,
+                            max: maxVal,
+                            grid: { color: 'rgba(15, 23, 42, 0.05)' },
+                            ticks: { 
+                                color: '#64748b', 
+                                font: { size: 9 },
+                                stepSize: maxVal / 4
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Inisialisasi Grafik ke-4 Tangki
+        window.onload = function() {
+            charts.t1 = createChart('chart-t1', 'TANGKI 01', tankConfig.t1.max, '#0284c7');
+            charts.t2 = createChart('chart-t2', 'TANGKI 02', tankConfig.t2.max, '#10b981');
+            charts.t3 = createChart('chart-t3', 'TANGKI 03', '#2563eb', '#2563eb');
+            charts.t4 = createChart('chart-t4', 'TANGKI 04', tankConfig.t4.max, '#d97706');
+            
+            // Jalankan Engine Simulasi Utama
+            setInterval(simulationLoop, 1000);
+        };
+
+        // ----------------- LOGIKA SLIDER INTERAKTIF -----------------
+        const sliders = ['t1', 't2', 't3', 't4'];
+
+        sliders.forEach(id => {
+            const inflowSlider = document.getElementById(`${id}-inflow-slider`);
+            const outflowSlider = document.getElementById(`${id}-outflow-slider`);
+            const inflowVal = document.getElementById(`${id}-inflow-val`);
+            const outflowVal = document.getElementById(`${id}-outflow-val`);
+
+            // Inflow Change
+            inflowSlider.addEventListener('input', (e) => {
+                if (isEmergencyShutdown) {
+                    inflowSlider.value = 0;
+                    return;
+                }
+                const val = parseInt(e.target.value);
+                tankState[id].inflow = val;
+                inflowVal.innerText = `${val} L/s`;
+            });
+
+            // Outflow Change
+            outflowSlider.addEventListener('input', (e) => {
+                if (isEmergencyShutdown) {
+                    outflowSlider.value = 0;
+                    return;
+                }
+                const val = parseInt(e.target.value);
+                tankState[id].outflow = val;
+                outflowVal.innerText = `${val} L/s`;
+            });
+        });
+
+        // ----------------- LOGIKA LAMPU INDIKATOR INDUSTRI (TOWER PATLITE) -----------------
+        function updateIndustrialTower(key, volume) {
+            // Ambil elemen lampu tower
+            const lightTop = document.getElementById(`${key}-light-top`);
+            const lightMid = document.getElementById(`${key}-light-mid`);
+            const lightBot = document.getElementById(`${key}-light-bot`);
+
+            // Ambil batas atas & batas bawah dari input user secara real-time
+            const upperLimit = parseFloat(document.getElementById(`${key}-limit-upper`).value) || 0;
+            const lowerLimit = parseFloat(document.getElementById(`${key}-limit-lower`).value) || 0;
+
+            // Reset semua status lampu ke kondisi mati (dim / tema terang)
+            lightTop.className = "w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center";
+            lightMid.className = "w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center";
+            lightBot.className = "w-6 h-6 rounded-full bg-slate-200 border border-slate-300 transition-all duration-300 flex items-center justify-center";
+
+            // Evaluasi logika lampu berdasarkan batas aman
+            let isOutOfLimits = false;
+
+            if (volume > upperLimit) {
+                // Di atas batas aman atas -> Lampu MERAH atas menyala
+                lightTop.classList.add("glow-red");
+                isOutOfLimits = true;
+            } else if (volume < lowerLimit) {
+                // Di bawah batas aman bawah -> Lampu KUNING bawah menyala
+                lightBot.classList.add("glow-yellow");
+                isOutOfLimits = true;
+            } else {
+                // Di dalam rentang aman -> Lampu HIJAU tengah menyala
+                lightMid.classList.add("glow-green");
+            }
+
+            return isOutOfLimits;
+        }
+
+        // ----------------- SIMULATOR LOOP UTAMA (TIAP DETIK) -----------------
+        function simulationLoop() {
+            if (!isSimulating) return;
+
+            let systemCritical = false;
+            let totalInflow = 0;
+            let totalOutflow = 0;
+            let totalVolumeSum = 0;
+
+            Object.keys(tankState).forEach(key => {
+                const config = tankConfig[key];
+                const state = tankState[key];
+
+                // Hitung volume baru (Laju Masuk - Laju Keluar)
+                let netFlow = state.inflow - state.outflow;
+                let newVolume = state.volume + netFlow;
+
+                // Batasan Min & Max Tangki secara fisik
+                if (newVolume > config.max) {
+                    newVolume = config.max;
+                } else if (newVolume < 0) {
+                    newVolume = 0;
+                }
+
+                // Update data utama
+                state.volume = newVolume;
+                totalVolumeSum += newVolume;
+                totalInflow += state.inflow;
+                totalOutflow += state.outflow;
+
+                // Update UI Teks & Persentase
+                const pct = Math.round((newVolume / config.max) * 100);
+                document.getElementById(`${key}-vol-text`).innerText = `${newVolume} L`;
+                document.getElementById(`${key}-percent`).innerText = `${pct}%`;
+                
+                // Estimasi Tekanan Sederhana berdasarkan ketinggian fluida
+                const pressure = ((newVolume / config.max) * 2.0).toFixed(2);
+                document.getElementById(`${key}-press-text`).innerText = `${pressure} Bar`;
+
+                // Update Visual Tinggi Air Dinamis di Tangki
+                const waterEl = document.getElementById(`${key}-water`);
+                waterEl.style.height = `${pct}%`;
+
+                // Update Lampu Tower Industri & kembalikan status batas aman tangki ini
+                const isOutOfLimits = updateIndustrialTower(key, newVolume);
+                if (isOutOfLimits) {
+                    systemCritical = true; // Jika ada satu saja tangki melanggar batas, flag warning global aktif
+                }
+
+                // Update Kelas Warna Air & Badge Berdasarkan Status Alarm Kapasitas Fisik
+                const badgeEl = document.getElementById(`${key}-badge`);
+                waterEl.className = "w-[200%] transition-all duration-300 ease-out relative ";
+                
+                if (isOutOfLimits) {
+                    // Kondisi di luar batas aman yang dikonfigurasi user
+                    waterEl.classList.add("water-warning");
+                    badgeEl.innerText = "OUT OF LIMITS";
+                    badgeEl.className = "px-2.5 py-1 text-[10px] font-bold rounded-md bg-amber-500/10 text-amber-700 border border-amber-500/20";
+                } else {
+                    // Kondisi Stabil Normal
+                    waterEl.classList.add("water-normal");
+                    badgeEl.innerText = "NORMAL STABLE";
+                    badgeEl.className = "px-2.5 py-1 text-[10px] font-bold rounded-md bg-emerald-500/10 text-emerald-700 border border-emerald-500/20";
+                }
+
+                // Jika di ambang kapasitas fisik (Overflow > 95% atau Kosong < 5%) beri alarm bahaya utama
+                if (pct >= 95 || pct <= 5) {
+                    waterEl.className = "w-[200%] transition-all duration-300 ease-out relative water-danger";
+                    badgeEl.innerText = pct >= 95 ? "OVERFLOW ALERT" : "CRITICAL LOW";
+                    badgeEl.className = "px-2.5 py-1 text-[10px] font-bold rounded-md bg-red-500/10 text-red-700 border border-red-500/20";
+                    systemCritical = true;
+                }
+
+                // Perbarui Data Grafik Historis
+                state.history.push(newVolume);
+                state.history.shift();
+
+                // Update Visual Grafik Tren
+                if (charts[key]) {
+                    charts[key].data.datasets[0].data = [...state.history];
+                    charts[key].update('none'); // Update tanpa animasi transisi agar performa mulus
+                }
+            });
+
+            // Update Statistik Dashboard Utama
+            document.getElementById('stat-total-volume').innerText = `${totalVolumeSum.toLocaleString('id-ID')} L`;
+            document.getElementById('stat-total-inflow').innerText = `${totalInflow} L/s`;
+            document.getElementById('stat-total-outflow').innerText = `${totalOutflow} L/s`;
+
+            // Tampilkan Alert Bahaya Global jika ada tangki kritis
+            const alertEl = document.getElementById('danger-alert');
+            if (systemCritical) {
+                alertEl.classList.remove('hidden');
+            } else {
+                alertEl.classList.add('hidden');
+            }
+        }
+
+        // ----------------- TOMBOL KONTROL GLOBAL & EMERGENCY -----------------
+        
+        // Toggle Pause/Play Simulasi
+        const btnToggleSim = document.getElementById('btn-toggle-sim');
+        const iconToggle = document.getElementById('icon-toggle');
+        const textToggle = document.getElementById('text-toggle');
+
+        btnToggleSim.addEventListener('click', () => {
+            isSimulating = !isSimulating;
+            if (isSimulating) {
+                iconToggle.setAttribute('data-lucide', 'pause');
+                textToggle.innerText = "Pause Simulasi";
+                btnToggleSim.className = "flex items-center gap-2 bg-cyan-600 hover:bg-cyan-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition duration-200 shadow-sm shadow-cyan-600/10";
+            } else {
+                iconToggle.setAttribute('data-lucide', 'play');
+                textToggle.innerText = "Lanjutkan";
+                btnToggleSim.className = "flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition duration-200 shadow-sm shadow-emerald-600/10";
+            }
+            lucide.createIcons();
+        });
+
+        // Reset Simulasi ke Volume Semula
+        const btnResetSim = document.getElementById('btn-reset-sim');
+        btnResetSim.addEventListener('click', () => {
+            isEmergencyShutdown = false;
+            const btnEmergency = document.getElementById('btn-emergency');
+            btnEmergency.className = "flex items-center gap-2 bg-red-600/90 hover:bg-red-600 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold transition duration-200 shadow-md shadow-red-600/20";
+            btnEmergency.innerHTML = `<i data-lucide="octagon-alert" class="w-3.5 h-3.5"></i> EMERGENCY SHUTDOWN`;
+            
+            // Setel ulang konfigurasi slider, volume awal, serta batas aman semula
+            Object.keys(tankState).forEach(key => {
+                const config = tankConfig[key];
+                tankState[key].volume = config.initial;
+                
+                // Kembalikan slider ke default konfigurasi awal
+                const defaultInflow = key === 't1' ? 15 : (key === 't2' ? 20 : (key === 't3' ? 10 : 5));
+                const defaultOutflow = key === 't1' ? 12 : (key === 't2' ? 20 : (key === 't3' ? 15 : 10));
+
+                tankState[key].inflow = defaultInflow;
+                tankState[key].outflow = defaultOutflow;
+
+                document.getElementById(`${key}-inflow-slider`).value = defaultInflow;
+                document.getElementById(`${key}-outflow-slider`).value = defaultOutflow;
+                document.getElementById(`${key}-inflow-val`).innerText = `${defaultInflow} L/s`;
+                document.getElementById(`${key}-outflow-val`).innerText = `${defaultOutflow} L/s`;
+
+                // Kembalikan batas limit aman ke default
+                const defaultUpper = key === 't1' ? 800 : (key === 't2' ? 950 : (key === 't3' ? 1200 : 650));
+                const defaultLower = key === 't1' ? 200 : (key === 't2' ? 250 : (key === 't3' ? 300 : 150));
+                document.getElementById(`${key}-limit-upper`).value = defaultUpper;
+                document.getElementById(`${key}-limit-lower`).value = defaultLower;
+
+                // Bersihkan history tren grafik ke data normal
+                tankState[key].history = Array(10).fill(config.initial);
+            });
+            
+            lucide.createIcons();
+            simulationLoop(); // Picu render ulang simulasi instan
+        });
+
+        // Tombol Darurat (Emergency Shutdown)
+        const btnEmergency = document.getElementById('btn-emergency');
+        btnEmergency.addEventListener('click', () => {
+            isEmergencyShutdown = !isEmergencyShutdown;
+
+            if (isEmergencyShutdown) {
+                // Nol-kan semua laju inflow & outflow tangki
+                Object.keys(tankState).forEach(key => {
+                    tankState[key].inflow = 0;
+                    tankState[key].outflow = 0;
+                    
+                    document.getElementById(`${key}-inflow-slider`).value = 0;
+                    document.getElementById(`${key}-outflow-slider`).value = 0;
+                    document.getElementById(`${key}-inflow-val`).innerText = "0 L/s";
+                    document.getElementById(`${key}-outflow-val`).innerText = "0 L/s";
+                });
+
+                // Ubah Tampilan Tombol Emergency Aktif
+                btnEmergency.className = "flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 px-3.5 py-1.5 rounded-lg text-xs font-bold transition duration-200 shadow-md shadow-amber-500/20";
+                btnEmergency.innerHTML = `<i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> RESET SHUTDOWN`;
+            } else {
+                btnResetSim.click();
+            }
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
